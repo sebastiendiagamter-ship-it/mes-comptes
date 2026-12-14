@@ -177,7 +177,7 @@ nav button[aria-current=page]{color:#fff;border-bottom-color:var(--acc)}
   <div class="wrap">
     <div class="top">
       <div><h1 id="h-title">Mes comptes</h1><small id="sync" style="color:#9a9da3;font-size:13px">Sur cet appareil uniquement</small></div>
-      <div style="display:flex;gap:8px;align-items:center"><button id="go-home" aria-label="Accueil : choisir un compte"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-7 9 7M5 10v10h14V10"/></svg></button><div class="seg" role="group" aria-label="Espace">
+      <div style="display:flex;gap:8px;align-items:center"><button id="sync-now" aria-label="Lancer une synchronisation" title="Lancer une synchronisation" hidden><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 0 0-14.6-4.5L3 9"/><path d="M3 4v5h5"/><path d="M4 13a8 8 0 0 0 14.6 4.5L21 15"/><path d="M21 20v-5h-5"/></svg></button><button id="go-home" aria-label="Accueil : choisir un compte"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-7 9 7M5 10v10h14V10"/></svg></button><div class="seg" role="group" aria-label="Espace">
         <button id="sp-perso" aria-pressed="true">Perso</button>
         <button id="sp-pro" aria-pressed="false">Pro · CLC DIAG</button>
       </div></div>
@@ -392,6 +392,10 @@ body.home header .seg,body.home nav#tabs{display:none!important}
 body.home header{border-bottom:0}
 #go-home{min-height:38px;width:38px;padding:0;border:0;border-radius:10px;background:rgba(127,127,127,.18);color:inherit;display:flex;align-items:center;justify-content:center}
 body.home #go-home{display:none}
+#sync-now{min-height:38px;width:38px;padding:0;border:0;border-radius:10px;background:rgba(127,127,127,.18);color:inherit;display:flex;align-items:center;justify-content:center}
+#sync-now[hidden]{display:none}
+#sync-now.run svg{animation:sn 1s linear infinite}
+@keyframes sn{to{transform:rotate(360deg)}}
 .hm{display:flex;flex-direction:column;gap:14px;max-width:560px;margin:0 auto}
 .hm h2{font-size:26px;font-weight:800;letter-spacing:-.5px;text-align:center}
 .hm>p{text-align:center;color:var(--mute);margin:-6px 0 4px;font-size:14px}
@@ -678,7 +682,7 @@ async function sealBox(code,obj,salt,iter){const k=await kOf(code,salt,iter);con
 let VBOX=null,VCODE=null;
 function applyMeta(x){x=x||{};const r=x.rules||{},ov=x.over||{},bu=x.budgets||{},se=x.seuil||{};
   for(const s of SP){S.spaces[s].seuil=+(se[s]||0);S.spaces[s].budgets=Object.fromEntries(Array.isArray(bu[s])?bu[s]:[]);S.spaces[s].rules=Object.fromEntries(Array.isArray(r[s])?r[s]:[]);S.spaces[s].over=Object.fromEntries(Array.isArray(ov[s])?ov[s]:[])}}
-function applyVault(V){
+function applyVault(V){setTimeout(syncBtn,0);
   for(const s of SP){MON[s]=(V.months&&V.months[s])||{};const co={};const cs=(V.card&&V.card[s])||{};
     for(const m in cs){const seen={};co[m]=cs[m].map(([dd,d,c,l])=>{const k=`cb|${dd}|${d}|${c}`;seen[k]=(seen[k]||0)+1;return{id:`${k}|${seen[k]}`,d,a:-c/100,l:'Carte · '+l}})}
     CARD[s]=co;rebuild(s)}
@@ -746,7 +750,22 @@ async function faceOpen(){
   catch(e){console.warn('face',e&&e.name);lockUI('face',e&&e.name==='NotAllowedError'?'Face ID annulé. Réessayez.':"Face ID n'a pas fonctionné. Réessayez ou utilisez le code d'accès.")}}
 function confirmForget(){const b=$('#lock-now');if(b.dataset.sure){return true}b.dataset.sure=1;b.querySelector('small').textContent='Touchez encore pour confirmer';setTimeout(()=>{delete b.dataset.sure},4000);return false}
 function relock(){if(!LK)return;lockUI(LK.t==='face'?'face':'pin')}
+/* ---------- synchro à la demande : lance l'action GitHub du dépôt privé, puis attend le nouveau coffre ---------- */
+let SYNC_RUN=false;
+function syncBtn(){const b=$('#sync-now');if(b)b.hidden=!(mode==='cloud'&&GH.cfg&&GH.cfg.token)}
+async function syncNow(){if(SYNC_RUN)return;const b=$('#sync-now'),c=GH.cfg||{};const repo=c.sync_repo||'sebastiendiagamter-ship-it/mes-comptes-sync';
+  SYNC_RUN=true;b.classList.add('run');toast('Synchronisation lancée…');const gen0=GH.gen;
+  try{const r=await fetch(`https://api.github.com/repos/${repo}/actions/workflows/sync.yml/dispatches`,{method:'POST',headers:{Authorization:'Bearer '+c.token,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'},body:JSON.stringify({ref:'main'})});
+    if(!r.ok)throw new Error(r.status===403||r.status===404?'droit':'net');
+    const t0=Date.now();
+    while(Date.now()-t0<300e3){await new Promise(z=>setTimeout(z,8000));
+      try{const q=await fetch('vault.json?t='+Date.now(),{cache:'no-store'});if(!q.ok)continue;const bx=await q.json();const V=await openBox(VCODE,bx);
+        if(V.gen&&V.gen!==gen0){VBOX=bx;const mt=GH.metaTs,keep=GH.metaTs>(V.metaTs||0)?JSON.parse(JSON.stringify(metaBody())):null;applyVault(V);if(keep){applyMeta(keep);GH.metaTs=mt}render();toast('Comptes à jour');return}}catch(e){}}
+    toast('La synchro prend du temps : les données arriveront dans quelques minutes')}
+  catch(e){toast(e.message==='droit'?"Synchro impossible : l'autorisation GitHub manque":'Synchro impossible, réessayez')}
+  finally{SYNC_RUN=false;b.classList.remove('run');syncBtn()}}
 async function startCloud(){
+  $('#sync-now').addEventListener('click',syncNow);
   $('#lk-code').addEventListener('submit',async e=>{e.preventDefault();$('#lock-e').textContent='';$('#lock-go').disabled=true;if(await unlock($('#lock-c').value))await afterCode();$('#lock-go').disabled=false});
   $('#lk-pin').addEventListener('submit',e=>{e.preventDefault();onPin($('#pin-c').value)});
   $('#pin-c').addEventListener('input',e=>{e.target.value=e.target.value.replace(/\D/g,'').slice(0,6);if(e.target.value.length===6)onPin(e.target.value)});
