@@ -682,7 +682,7 @@ function applyVault(V){
   for(const s of SP){MON[s]=(V.months&&V.months[s])||{};const co={};const cs=(V.card&&V.card[s])||{};
     for(const m in cs){const seen={};co[m]=cs[m].map(([dd,d,c,l])=>{const k=`cb|${dd}|${d}|${c}`;seen[k]=(seen[k]||0)+1;return{id:`${k}|${seen[k]}`,d,a:-c/100,l:'Carte · '+l}})}
     CARD[s]=co;rebuild(s)}
-  DOCS=V.docs||null;BANK=V.sync||null;GH.cfg=V.cfg||{};GH.gen=V.gen||'';applyMeta(V.meta);GH.metaTs=V.metaTs||0}
+  DOCS=V.docs||null;BANK=V.sync||null;GH.cfg=V.cfg||{};GH.gen=V.gen||'';GH.agenda=V.agenda||null;if(AG.state!=='idle'){AG.state='idle'}applyMeta(V.meta);GH.metaTs=V.metaTs||0}
 function ghApi(p,o={}){const c=GH.cfg;return fetch(`https://api.github.com/repos/${c.repo}/contents/${p}`,{...o,cache:'no-store',headers:{Authorization:'Bearer '+c.token,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28',...(o.headers||{})}})}
 async function loadMeta(){if(!GH.cfg||!GH.cfg.repo)return;
   try{let box=null;
@@ -1009,7 +1009,7 @@ function parseEv(e){const d=String(e.description||''),st=(e.start&&(e.start.date
 async function loadAgenda(force){
   if(AG.state==='loading'||(!force&&AG.state==='ok'&&Date.now()-AG.at<10*60e3))return;
   AG.state='loading';AG.err='';render();
-  try{const c=GH.cfg||{};if(!c.agenda_url){AG.state='none';render();return}
+  try{const c=GH.cfg||{};if(!c.agenda_url){if(GH.agenda&&Array.isArray(GH.agenda.ev)){const seen=new Set();AG.ev=GH.agenda.ev.filter(x=>x&&x.d&&x.a>0&&!seen.has(x.id)&&seen.add(x.id));AG.state='ok';AG.at=Date.now()}else AG.state='none';render();return}
     const now=new Date(),from=new Date(now.getFullYear(),now.getMonth()-5,1),pad=n=>String(n).padStart(2,'0');
     const ymd=x=>`${x.getFullYear()}-${pad(x.getMonth()+1)}-${pad(x.getDate())}`;
     const end=new Date(now.getFullYear(),now.getMonth(),now.getDate()+92);
@@ -1034,7 +1034,7 @@ function reconcile(){
 function rFact(){
   if(!isPro())return `<div class="card empty"><h2>Rapprochement réservé à l'espace Pro</h2><p class="mute">Passez sur « Pro · CLC DIAG » pour comparer vos missions facturées et vos encaissements.</p></div>`;
   if(AG.state==='idle'){setTimeout(()=>loadAgenda(),0)}
-  if(AG.state==='none')return `<div class="card empty"><h2>Accès à Google Agenda non disponible</h2><p class="mute">Cette vue lit vos rendez-vous Google Agenda pour retrouver le prix de chaque mission. Le lien avec votre agenda n'est pas encore installé : demandez-le à Claude. Il lit Google Agenda quand il est demandé.</p><div class="row" style="justify-content:center"><button id="ag-reload" class="pri">Réessayer</button></div></div>`;
+  if(AG.state==='none')return `<div class="card empty"><h2>Accès à Google Agenda non disponible</h2><p class="mute">Cette vue lit vos rendez-vous Google Agenda pour retrouver le prix de chaque mission. Les rendez-vous de votre agenda seront ajoutés au prochain relevé du matin. Il lit Google Agenda quand il est demandé.</p><div class="row" style="justify-content:center"><button id="ag-reload" class="pri">Réessayer</button></div></div>`;
   if(AG.state==='err')return `<div class="card empty"><h2>Lecture de l'agenda impossible</h2><p class="mute">${esc(AG.err)}. Vérifiez votre connexion, puis réessayez.</p><div class="row" style="justify-content:center"><button id="ag-reload" class="pri">Réessayer</button></div></div>`;
   if(AG.state!=='ok')return `<div class="card empty"><h2>Lecture de vos rendez-vous…</h2><p class="mute">Les 6 derniers mois de Google Agenda sont en cours de lecture.</p></div>`;
   const R=reconcile(),mk=Object.keys(R.mo).sort();
