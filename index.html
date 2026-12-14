@@ -718,7 +718,7 @@ async function fetchVault(){if(!VBOX){const r=await fetch('vault.json?t='+Date.n
 async function unlock(code,quiet){
   try{await fetchVault();const V=await openBox(code,VBOX);VCODE=normCode(code);
     mode='cloud';const act=S.active;S=blank();S.active=act;M=null;applyVault(V);ready=true;loaded.perso=loaded.pro=loaded.meta=true;
-    render();loadMeta();return true}
+    render();loadMeta();loadSyncKey();return true}
   catch(e){console.warn('unlock',e&&e.name,e&&e.message);if(e&&e.message==='net'){if(!quiet)$('#lock-e').textContent='Connexion impossible, réessayez.';slow=true;syncNote();return false}
     if(!quiet)$('#lock-e').textContent='Code incorrect.';return false}}
 function opened(){$('#lock').hidden=true;try{localStorage.removeItem(VKEY)}catch(e){}}
@@ -753,16 +753,21 @@ function relock(){if(!LK)return;lockUI(LK.t==='face'?'face':'pin')}
 /* ---------- synchro à la demande : lance l'action GitHub du dépôt privé, puis attend le nouveau coffre ---------- */
 let SYNC_RUN=false;
 function syncBtn(){const b=$('#sync-now');if(b)b.hidden=!(mode==='cloud'&&GH.cfg&&GH.cfg.token)}
+async function loadSyncKey(){try{const r=await fetch('sync.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)return;const x=await openBox(VCODE,await r.json());GH.skey=x&&x.k||null}catch(e){}}
+async function saveSyncKey(k){const box=await sealBox(VCODE,{k},VBOX.salt,VBOX.iter);let sha=null;try{const g=await ghApi('sync.json');if(g.ok)sha=(await g.json()).sha}catch(e){}
+  const r=await ghApi('sync.json',{method:'PUT',body:JSON.stringify({message:'Clé du bouton de synchro (chiffrée)',content:b64(new TextEncoder().encode(JSON.stringify(box))),...(sha?{sha}:{})})});return r.ok}
 async function syncNow(){if(SYNC_RUN)return;const b=$('#sync-now'),c=GH.cfg||{};const repo=c.sync_repo||'sebastiendiagamter-ship-it/mes-comptes-sync';
+  if(!GH.skey){const k=(prompt('Collez la clé GitHub « Mes comptes - synchro » (une seule fois : elle est ensuite gardée chiffrée pour tous vos appareils)')||'').trim();if(!k)return;GH.skey=k;GH.skeyNew=true}
   SYNC_RUN=true;b.classList.add('run');toast('Synchronisation lancée…');const gen0=GH.gen;
-  try{const r=await fetch(`https://api.github.com/repos/${repo}/actions/workflows/sync.yml/dispatches`,{method:'POST',headers:{Authorization:'Bearer '+c.token,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'},body:JSON.stringify({ref:'main'})});
-    if(!r.ok)throw new Error(r.status===403||r.status===404?'droit':'net');
+  try{const r=await fetch(`https://api.github.com/repos/${repo}/actions/workflows/sync.yml/dispatches`,{method:'POST',headers:{Authorization:'Bearer '+GH.skey,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'},body:JSON.stringify({ref:'main'})});
+    if(!r.ok){if(r.status===401||r.status===403||r.status===404){GH.skey=null;GH.skeyNew=false}throw new Error(r.status===401||r.status===403||r.status===404?'droit':'net')}
+    if(GH.skeyNew){GH.skeyNew=false;saveSyncKey(GH.skey).then(ok=>{if(!ok)toast("Clé non enregistrée : elle sera redemandée")})}
     const t0=Date.now();
     while(Date.now()-t0<300e3){await new Promise(z=>setTimeout(z,8000));
       try{const q=await fetch('vault.json?t='+Date.now(),{cache:'no-store'});if(!q.ok)continue;const bx=await q.json();const V=await openBox(VCODE,bx);
         if(V.gen&&V.gen!==gen0){VBOX=bx;const mt=GH.metaTs,keep=GH.metaTs>(V.metaTs||0)?JSON.parse(JSON.stringify(metaBody())):null;applyVault(V);if(keep){applyMeta(keep);GH.metaTs=mt}render();toast('Comptes à jour');return}}catch(e){}}
     toast('La synchro prend du temps : les données arriveront dans quelques minutes')}
-  catch(e){toast(e.message==='droit'?"Synchro impossible : l'autorisation GitHub manque":'Synchro impossible, réessayez')}
+  catch(e){toast(e.message==='droit'?"Synchro impossible : clé de synchro refusée":'Synchro impossible, réessayez')}
   finally{SYNC_RUN=false;b.classList.remove('run');syncBtn()}}
 async function startCloud(){
   $('#sync-now').addEventListener('click',syncNow);
