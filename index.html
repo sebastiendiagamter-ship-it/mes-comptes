@@ -1186,7 +1186,7 @@ const COIN=(a,dl,lab)=>`<span class="sz" aria-hidden="true"><span class="coin" s
 function withSp(a,fn){const o=S.active;S.active=a;try{return fn()}finally{S.active=o}}
 function rAccueil(){const h=new Date().getHours();
   const tile=a=>withSp(a,()=>{const pro=a==='pro',bi=bankInfo(),n=sp().tx.length,dp=bi?dispo():null;
-    const info=bi?`<b class="num">${esc(fmt2(bi.bal))}</b>${dp?`<span>dispo. réel <b class="num">${fmt(dp.v)}</b></span>`:''}<span>${pro?"Caisse d'Épargne":'Société Générale'}</span><span>maj ${esc(bi.when)}</span>`
+    const info=bi?`<b class="num">${esc(fmt2(bi.bal))}</b>${dp?`<span>dispo. réel <b class="num">${fmt(dp.v)}</b></span>`:''}<span>${pro?"Caisse d'Épargne":'Société Générale'}</span><span>${/^relevé/.test(bi.when)?'':'maj '}${esc(bi.when)}</span>`
       :n?`<b class="num">${esc(fmt(stats(months().slice(-1)[0]).rev-stats(months().slice(-1)[0]).dep))}</b><span>solde du mois</span>`
       :`<span>${pro?"Caisse d'Épargne":'Société Générale'}</span><span>${pro?'aucune donnée':'connexion en attente'}</span>`;
     return `<button class="ht" data-open="${a}" aria-label="Ouvrir le compte ${pro?'pro CLC DIAG':'perso'}">${COIN(a,pro?.1:.35,pro?'PRO':'PERSO')}<span class="hi">${info}</span></button>`});
@@ -1335,7 +1335,7 @@ function nice(x){const p=10**Math.floor(Math.log10(x||1)),r=x/p;return(r<=1?1:r<
 
 function bankInfo(){
   const b=BANK&&BANK.spaces&&BANK.spaces[S.active];if(!b)return null;
-  const when=BANK.last_ok?new Date(BANK.last_ok).toLocaleString('fr-FR',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'—';
+  const when=b.asof?'relevé du '+new Date(b.asof+'T12:00').toLocaleDateString('fr-FR',{day:'numeric',month:'short'}):BANK.last_ok?new Date(BANK.last_ok).toLocaleString('fr-FR',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'—';
   const warn=[];
   if(!BANK.ok)warn.push('La dernière mise à jour automatique a échoué. Données au '+when+'.');
   if(typeof b.days_left==='number'&&b.days_left<=14)warn.push(b.days_left<=0?"L'accord avec la banque a expiré : demandez à Claude de le renouveler.":`L'accord avec la banque expire dans ${b.days_left} jour${b.days_left>1?'s':''} : demandez à Claude de le renouveler.`);
