@@ -699,13 +699,14 @@ async function loadMeta(){if(!GH.cfg||!GH.cfg.repo)return;
 /* ---------- verrouillage de l'appareil : code à 6 chiffres (ordinateur) ou Face ID (iPhone) ---------- */
 const LKEY='mescomptes.lock';let LK=null;try{LK=JSON.parse(localStorage.getItem(LKEY))}catch(e){}
 const isIOS=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+const isMac=!isIOS&&/Mac/.test(navigator.platform||navigator.userAgent),BIO=isIOS?'Face ID':'Touch ID';let BIOOK=false;
 const rnd=n=>crypto.getRandomValues(new Uint8Array(n));
 const saveLK=()=>{try{LK?localStorage.setItem(LKEY,JSON.stringify(LK)):localStorage.removeItem(LKEY)}catch(e){}};
 async function wrapCode(key,code){const iv=rnd(12);const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,new TextEncoder().encode(code));return{iv:b64(iv),ct:b64(ct)}}
 async function unwrapCode(key,w){return new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(w.iv)},key,unb64(w.ct)))}
 async function pinKey(pin,salt,iter){const base=await crypto.subtle.importKey('raw',new TextEncoder().encode(pin),'PBKDF2',false,['deriveKey']);return crypto.subtle.deriveKey({name:'PBKDF2',salt:unb64(salt),iterations:iter,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])}
 const prfKey=buf=>crypto.subtle.importKey('raw',buf,'AES-GCM',false,['encrypt','decrypt']);
-async function faceOK(){try{return isIOS&&!!window.PublicKeyCredential&&await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable()}catch(e){return false}}
+async function faceOK(){try{return (isIOS||isMac)&&!!window.PublicKeyCredential&&await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable()}catch(e){return false}}
 let LMODE='code',PIN1=null,lastHide=0;
 function lockUI(m,msg){LMODE=m;const L=$('#lock');L.hidden=false;$('#lock-e').textContent=msg||'';
   $('#lk-code').hidden=m!=='code';$('#lk-pin').hidden=!(m==='pin'||m==='setpin'||m==='setpin2');$('#lk-face').hidden=!(m==='face'||m==='setface'||m==='setface2');
@@ -713,9 +714,9 @@ function lockUI(m,msg){LMODE=m;const L=$('#lock');L.hidden=false;$('#lock-e').te
   if(m==='pin'){$('#lk-pin-t').textContent='Saisissez votre code à 6 chiffres';alt.textContent="Code oublié ? Utiliser le code d'accès"}
   if(m==='setpin'){$('#lk-pin-t').textContent='Choisissez un code à 6 chiffres pour ouvrir l\'appli sur cet appareil';alt.hidden=true}
   if(m==='setpin2'){$('#lk-pin-t').textContent='Saisissez-le une deuxième fois';alt.textContent='Recommencer'}
-  if(m==='face'){$('#lk-face-t').textContent="Ouvrez l'appli avec Face ID.";$('#face-go').textContent='Ouvrir avec Face ID';alt.textContent="Utiliser le code d'accès"}
-  if(m==='setface'){$('#lk-face-t').textContent="Sur cet iPhone, l'appli s'ouvrira avec Face ID.";$('#face-go').textContent='Activer Face ID';alt.textContent='Utiliser plutôt un code à 6 chiffres'}
-  if(m==='setface2'){$('#lk-face-t').textContent='Dernière étape : confirmez avec Face ID.';$('#face-go').textContent='Confirmer avec Face ID';alt.textContent='Utiliser plutôt un code à 6 chiffres'}
+  if(m==='face'){$('#lk-face-t').textContent="Ouvrez l'appli avec "+BIO+".";$('#face-go').textContent='Ouvrir avec '+BIO;alt.textContent="Utiliser le code d'accès"}
+  if(m==='setface'){$('#lk-face-t').textContent=(isIOS?"Sur cet iPhone":"Sur ce Mac")+", l'appli s'ouvrira avec "+BIO+".";$('#face-go').textContent='Activer '+BIO;alt.textContent='Utiliser plutôt un code à 6 chiffres'}
+  if(m==='setface2'){$('#lk-face-t').textContent='Dernière étape : confirmez avec '+BIO+'.';$('#face-go').textContent='Confirmer avec '+BIO;alt.textContent='Utiliser plutôt un code à 6 chiffres'}
   const pc=$('#pin-c');pc.value='';if(m.includes('pin'))setTimeout(()=>pc.focus(),60);if(m==='code')setTimeout(()=>$('#lock-c').focus(),60)}
 async function fetchVault(){if(!VBOX){const r=await fetch('vault.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)throw new Error('net');VBOX=await r.json()}return VBOX}
 async function unlock(code,quiet){
@@ -739,18 +740,18 @@ async function faceSetup(){
   try{if(LMODE==='setface'){FPS=b64(rnd(32));
       const c=await navigator.credentials.create({publicKey:{challenge:rnd(32),rp:{name:'Mes comptes'},user:{id:rnd(16),name:'Mes comptes',displayName:'Mes comptes'},pubKeyCredParams:[{type:'public-key',alg:-7},{type:'public-key',alg:-257}],authenticatorSelection:{authenticatorAttachment:'platform',userVerification:'required',residentKey:'preferred'},timeout:60000,extensions:{prf:{eval:{first:unb64(FPS)}}}}});
       FCRED=b64(c.rawId);const x=(c.getClientExtensionResults()||{}).prf||{};
-      if(x.results&&x.results.first){LK={t:'face',id:FCRED,ps:FPS,w:await wrapCode(await prfKey(x.results.first),VCODE)};saveLK();opened();toast('Face ID activé');return}
+      if(x.results&&x.results.first){LK={t:'face',id:FCRED,ps:FPS,w:await wrapCode(await prfKey(x.results.first),VCODE)};saveLK();opened();toast(BIO+' activé');return}
       if(x.enabled){lockUI('setface2');return}
-      LK={t:'face',id:FCRED,gate:1,code:VCODE};saveLK();opened();toast('Face ID activé');return}
+      LK={t:'face',id:FCRED,gate:1,code:VCODE};saveLK();opened();toast(BIO+' activé');return}
     if(LMODE==='setface2'){const a=await navigator.credentials.get({publicKey:{challenge:rnd(32),allowCredentials:[{type:'public-key',id:unb64(FCRED)}],userVerification:'required',timeout:60000,extensions:{prf:{eval:{first:unb64(FPS)}}}}});
       const r=((a.getClientExtensionResults()||{}).prf||{}).results;
-      LK=r&&r.first?{t:'face',id:FCRED,ps:FPS,w:await wrapCode(await prfKey(r.first),VCODE)}:{t:'face',id:FCRED,gate:1,code:VCODE};saveLK();opened();toast('Face ID activé')}}
-  catch(e){console.warn('face',e&&e.name);$('#lock-e').textContent=e&&e.name==='NotAllowedError'?'Face ID annulé. Réessayez.':'Face ID indisponible : utilisez plutôt un code à 6 chiffres.'}}
+      LK=r&&r.first?{t:'face',id:FCRED,ps:FPS,w:await wrapCode(await prfKey(r.first),VCODE)}:{t:'face',id:FCRED,gate:1,code:VCODE};saveLK();opened();toast(BIO+' activé')}}
+  catch(e){console.warn('face',e&&e.name);$('#lock-e').textContent=e&&e.name==='NotAllowedError'?BIO+' annulé. Réessayez.':BIO+' indisponible : utilisez plutôt un code à 6 chiffres.'}}
 async function faceOpen(){
   try{const a=await navigator.credentials.get({publicKey:{challenge:rnd(32),allowCredentials:[{type:'public-key',id:unb64(LK.id)}],userVerification:'required',timeout:60000,...(LK.gate?{}:{extensions:PRFX()})}});
     let code=LK.code;if(!LK.gate){const r=((a.getClientExtensionResults()||{}).prf||{}).results;if(!r||!r.first)throw new Error('prf');code=await unwrapCode(await prfKey(r.first),LK.w)}
     if(VCODE||await unlock(code,true)){opened();return}lockUI('face','Connexion impossible, réessayez.')}
-  catch(e){console.warn('face',e&&e.name);lockUI('face',e&&e.name==='NotAllowedError'?'Face ID annulé. Réessayez.':"Face ID n'a pas fonctionné. Réessayez ou utilisez le code d'accès.")}}
+  catch(e){console.warn('face',e&&e.name);lockUI('face',e&&e.name==='NotAllowedError'?BIO+' annulé. Réessayez.':BIO+" n'a pas fonctionné. Réessayez ou utilisez le code d'accès.")}}
 function confirmForget(){const b=$('#lock-now');if(b.dataset.sure){return true}b.dataset.sure=1;b.querySelector('small').textContent='Touchez encore pour confirmer';setTimeout(()=>{delete b.dataset.sure},4000);return false}
 function relock(){if(!LK)return;lockUI(LK.t==='face'?'face':'pin')}
 /* ---------- synchro à la demande : lance l'action GitHub du dépôt privé, puis attend le nouveau coffre ---------- */
@@ -773,6 +774,7 @@ async function syncNow(){if(SYNC_RUN)return;const b=$('#sync-now'),c=GH.cfg||{};
     toast('La synchro prend du temps : les données arriveront dans quelques minutes')}
   catch(e){toast(e.message==='droit'?"Synchro impossible : clé de synchro refusée":'Synchro impossible, réessayez')}
   finally{SYNC_RUN=false;b.classList.remove('run');syncBtn()}}
+faceOK().then(v=>{BIOOK=v});
 async function startCloud(){
   $('#sync-now').addEventListener('click',syncNow);
   $('#lk-code').addEventListener('submit',async e=>{e.preventDefault();$('#lock-e').textContent='';$('#lock-go').disabled=true;if(await unlock($('#lock-c').value))await afterCode();$('#lock-go').disabled=false});
@@ -1363,7 +1365,7 @@ function rPlus(){const pro=isPro(),su=subs().filter(x=>!x.stop),st=su.reduce((a,
   ${row('conseils','bulb','#F59E0B','Conseils et budgets',nt?`${nt} piste${nt>1?'s':''} d'économies · plafonds par catégorie`:'Pistes d\'économies et plafonds par catégorie')}
   </div><h3 class="plh">Réglages</h3><div class="plist"><div class="pr pset"><span class="pic" style="--c:#6366F1">${ico('moon',20)}</span><span class="pt"><b>Mode jour / nuit</b><small>${THM==='auto'?'Suit le réglage de l\'iPhone':THM==='light'?'Toujours en mode jour':'Toujours en mode nuit'}</small></span></div>
   <div class="thseg" role="group" aria-label="Mode jour ou nuit">${[['auto','Auto','spark'],['light','Jour','sun'],['dark','Nuit','moon']].map(([k,l,ic])=>`<button data-thm="${k}" aria-pressed="${THM===k}">${ico(ic,16)} ${l}</button>`).join('')}</div>
-  ${row('accueil','home','#E2600C','Changer de compte','Revenir au choix Pro / Perso')}<button class="pr" id="lock-now"><span class="pic" style="--c:#64748B">${ico('lock',20)}</span><span class="pt"><b>${LK&&LK.t==='face'?'Face ID':'Code à 6 chiffres'}</b><small>Oublier cet appareil : le code d'accès sera redemandé</small></span><span class="pch">${CHEV(1)}</span></button></div>${GH.gen?`<p class="hint" style="text-align:center;margin-top:14px">Données du ${esc(new Date(GH.gen).toLocaleString('fr-FR',{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'}))}</p>`:''}`}
+  ${row('accueil','home','#E2600C','Changer de compte','Revenir au choix Pro / Perso')}${LK&&LK.t==='pin'&&BIOOK?`<button class="pr" id="use-bio"><span class="pic" style="--c:#0EA5E9">${ico('lock',20)}</span><span class="pt"><b>Utiliser ${BIO}</b><small>Ouvrir l'appli avec ${BIO} à la place du code à 6 chiffres</small></span><span class="pch">${CHEV(1)}</span></button>`:''}<button class="pr" id="lock-now"><span class="pic" style="--c:#64748B">${ico('lock',20)}</span><span class="pt"><b>${LK&&LK.t==='face'?BIO:'Code à 6 chiffres'}</b><small>Oublier cet appareil : le code d'accès sera redemandé</small></span><span class="pch">${CHEV(1)}</span></button></div>${GH.gen?`<p class="hint" style="text-align:center;margin-top:14px">Données du ${esc(new Date(GH.gen).toLocaleString('fr-FR',{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'}))}</p>`:''}`}
 
 /* ---------- affichage ---------- */
 function monthNav(ms){const i=ms.indexOf(M);
@@ -1667,6 +1669,7 @@ document.addEventListener('click',e=>{
   switch(b.id){
     case 'sp-perso':case 'sp-pro':if(S.active!==b.id.slice(3))pushH();S.active=b.id.slice(3);save();M=null;q='';fcat='';render();break;
     case 'go-home':go('accueil');break;
+    case 'use-bio':lockUI('setface');break;
     case 'lock-now':if(confirmForget()){try{localStorage.removeItem(VKEY);localStorage.removeItem(LKEY)}catch(e){}location.reload()}break;
     case 'cal-prev':case 'cal-next':{const ms2=months(),j=ms2.indexOf(CALM)+(b.id==='cal-next'?1:-1);if(j>=0&&j<ms2.length){CALM=ms2[j];renderKeep('#calp')}break}
     case 'big-prev':case 'big-next':{const ms2=months(),j=ms2.indexOf(BIGM)+(b.id==='big-next'?1:-1);if(j>=0&&j<ms2.length){BIGM=ms2[j];renderKeep('#bigp')}break}
