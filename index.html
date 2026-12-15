@@ -1151,10 +1151,14 @@ document.addEventListener('click',e=>{const h=e.target.closest&&e.target.closest
   const o=sp();if(h.dataset.unhide){o.hide=[];toast('Échéancier complet réaffiché')}else{o.hide=[...new Set([...(o.hide||[]),h.dataset.hide])];toast('Retiré de l\'échéancier')}
   ECHO=true;save();writeMeta();render()});
 /* ---------- anneau des dépenses ---------- */
-function donut(s){const cats=Object.entries(s.bc).sort((a,b)=>b[1]-a[1]);const tot=s.dep||0;if(!cats.length||!tot)return '<div class="panel"><h3>Répartition des dépenses</h3><p class="mute">Aucune dépense ce mois-ci.</p></div>';
+let DONC=false;
+function donut(s){const y=M.slice(0,4);if(DONC){const a={dep:0,bc:{}};for(const m of months())if(m.slice(0,4)===y&&m<=M){const t=stats(m);a.dep+=t.dep;for(const c in t.bc)a.bc[c]=(a.bc[c]||0)+t.bc[c]}s=a}
+  const sw=`<div class="chips" style="justify-content:center;margin:-2px 0 10px"><button class="chip" id="don-m" aria-pressed="${!DONC}">Mois</button><button class="chip" id="don-c" aria-pressed="${DONC}">Cumul ${esc(y)}</button></div>`;
+  const ttl=`Répartition des dépenses <small>${DONC?'cumul '+esc(y)+' à fin '+esc(mLabel(M)):esc(mLabel(M))}</small>`;
+  const cats=Object.entries(s.bc).sort((a,b)=>b[1]-a[1]);const tot=s.dep||0;if(!cats.length||!tot)return `<div class="panel"><h3>${ttl}</h3>${sw}<p class="mute">Aucune dépense ${DONC?'sur la période':'ce mois-ci'}.</p></div>`;
   const top=cats.slice(0,6),rest=cats.slice(6).reduce((a,x)=>a+x[1],0);if(rest>0)top.push(['__autres',rest]);
   const R=62,C=2*Math.PI*R;let off=0;const segs=top.map(([c,v])=>{const L=v/tot*C,col=c==='__autres'?'#CBD5E1':cst(c)[0];const g=Math.min(1.6,L*.3);const sg=`<circle class="sg" ${c==='__autres'?'':`data-cat="${esc(c)}"`} r="${R}" cx="85" cy="85" stroke="${col}" stroke-dasharray="${Math.max(.1,L-g).toFixed(2)} ${(C-L+g).toFixed(2)}" stroke-dashoffset="${(-off).toFixed(2)}" transform="rotate(-90 85 85)"><title>${esc(c==='__autres'?'Autres':c)} : ${fmt(v)}</title></circle>`;off+=L;return sg}).join('');
-  return `<div class="panel"><h3>Répartition des dépenses <small>${esc(mLabel(M))}</small></h3><div class="dn"><svg viewBox="0 0 170 170" role="img" aria-label="Dépenses par catégorie">${segs}<text x="85" y="84" text-anchor="middle" class="ct1">${esc(fmt(tot))}</text><text x="85" y="102" text-anchor="middle" class="ct2">dépenses du mois</text></svg>
+  return `<div class="panel"><h3>${ttl}</h3>${sw}<div class="dn"><svg viewBox="0 0 170 170" role="img" aria-label="Dépenses par catégorie">${segs}<text x="85" y="84" text-anchor="middle" class="ct1">${esc(fmt(tot))}</text><text x="85" y="102" text-anchor="middle" class="ct2">${DONC?'dépenses '+esc(y):'dépenses du mois'}</text></svg>
   <div class="lg">${top.map(([c,v])=>`<button ${c==='__autres'?'disabled':`data-cat="${esc(c)}"`}><i class="cdot" style="--c:${c==='__autres'?'#CBD5E1':cst(c)[0]}"></i><span class="n">${esc(c==='__autres'?`Autres (${cats.length-6})`:c)}</span><b class="num">${fmt(v)}</b><em>${Math.round(v/tot*100)} %</em></button>`).join('')}</div></div><p class="hint">Touchez une catégorie pour voir ses opérations.</p></div>`}
 
 /* ---------- calendrier des dépenses ---------- */
@@ -1666,6 +1670,8 @@ document.addEventListener('click',e=>{
     case 'big-prev':case 'big-next':{const ms2=months(),j=ms2.indexOf(BIGM)+(b.id==='big-next'?1:-1);if(j>=0&&j<ms2.length){BIGM=ms2[j];renderKeep('#bigp')}break}
     case 'flux-m':FLUXC=false;render();break;
     case 'flux-c':FLUXC=true;render();break;
+    case 'don-m':DONC=false;render();break;
+    case 'don-c':DONC=true;render();break;
     case 'fday-x':fday='';render();break;
     case 'fcat-x':fcat='';render();break;
     case 'm-prev':if(i>0){M=ms[i-1];fday='';CALM=null;render()}break;
