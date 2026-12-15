@@ -469,8 +469,11 @@ body.home #go-home{display:none}
 .calk{display:flex;align-items:center;gap:6px;justify-content:flex-end;font-size:11.5px;color:var(--mute);margin-top:8px}
 .calk i{width:16px;height:10px;border-radius:3px;display:inline-block}
 /* échéancier */
-.ech .r0{display:grid;grid-template-columns:52px 28px minmax(0,1fr) auto;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line);font-size:14px}
+.ech .r0{display:grid;grid-template-columns:52px 28px minmax(0,1fr) auto 26px;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line);font-size:14px}
 .ech .r0:last-of-type{border-bottom:0}
+.ech .ex{border:0;background:none;color:var(--mute);font-size:20px;line-height:1;width:26px;height:30px;padding:0;border-radius:8px;cursor:pointer}
+.ech .ex:hover{background:rgba(127,127,127,.15);color:var(--ink,inherit)}
+.ech .unhide{display:block;margin:10px auto 0;border:0;background:none;color:var(--acc);font-size:13px;cursor:pointer}
 .ech .r0 .dd{color:var(--mute);font-size:12.5px;line-height:1.2}
 .ech .r0 .nm{display:flex;flex-direction:column;min-width:0}
 .ech .r0 .nm span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -654,7 +657,7 @@ function rebuild(s){const all=[];for(const m in MON[s])all.push(...MON[s][m]);fo
 function fail(e){toast(e&&e.code==='quota_exceeded'?'Stockage plein : effacez des données anciennes':'Enregistrement impossible, réessayez dans un instant')}
 async function writeMonths(s,ms){toast("L'import de relevés se fait par Claude dans cette version");return false}
 let mq=Promise.resolve();
-function metaBody(){return{rules:Object.fromEntries(SP.map(s=>[s,Object.entries(S.spaces[s].rules)])),over:Object.fromEntries(SP.map(s=>[s,Object.entries(S.spaces[s].over||{})])),budgets:Object.fromEntries(SP.map(s=>[s,Object.entries(S.spaces[s].budgets||{})])),seuil:Object.fromEntries(SP.map(s=>[s,+(S.spaces[s].seuil||0)]))}}
+function metaBody(){return{rules:Object.fromEntries(SP.map(s=>[s,Object.entries(S.spaces[s].rules)])),over:Object.fromEntries(SP.map(s=>[s,Object.entries(S.spaces[s].over||{})])),budgets:Object.fromEntries(SP.map(s=>[s,Object.entries(S.spaces[s].budgets||{})])),seuil:Object.fromEntries(SP.map(s=>[s,+(S.spaces[s].seuil||0)])),hide:Object.fromEntries(SP.map(s=>[s,S.spaces[s].hide||[]]))}}
 async function pushMeta(){const c=GH.cfg||{};if(!c.token||!VCODE){toast("Modification gardée sur cet appareil seulement");return}
   const ts=Date.now();GH.metaTs=ts;const box=await sealBox(VCODE,{ts,meta:metaBody()},VBOX.salt,VBOX.iter);
   const body=()=>JSON.stringify({message:'Réglages Mes comptes',content:b64(new TextEncoder().encode(JSON.stringify(box))),...(GH.sha?{sha:GH.sha}:{})});
@@ -680,8 +683,8 @@ async function openBox(code,box){const k=await kOf(code,box.salt,box.iter);const
 async function sealBox(code,obj,salt,iter){const k=await kOf(code,salt,iter);const iv=crypto.getRandomValues(new Uint8Array(12));
   const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},k,new TextEncoder().encode(JSON.stringify(obj)));return{v:1,iter,salt,iv:b64(iv),ct:b64(ct)}}
 let VBOX=null,VCODE=null;
-function applyMeta(x){x=x||{};const r=x.rules||{},ov=x.over||{},bu=x.budgets||{},se=x.seuil||{};
-  for(const s of SP){S.spaces[s].seuil=+(se[s]||0);S.spaces[s].budgets=Object.fromEntries(Array.isArray(bu[s])?bu[s]:[]);S.spaces[s].rules=Object.fromEntries(Array.isArray(r[s])?r[s]:[]);S.spaces[s].over=Object.fromEntries(Array.isArray(ov[s])?ov[s]:[])}}
+function applyMeta(x){x=x||{};const r=x.rules||{},ov=x.over||{},bu=x.budgets||{},se=x.seuil||{},hi=x.hide||{};
+  for(const s of SP){S.spaces[s].seuil=+(se[s]||0);S.spaces[s].hide=Array.isArray(hi[s])?hi[s]:[];S.spaces[s].budgets=Object.fromEntries(Array.isArray(bu[s])?bu[s]:[]);S.spaces[s].rules=Object.fromEntries(Array.isArray(r[s])?r[s]:[]);S.spaces[s].over=Object.fromEntries(Array.isArray(ov[s])?ov[s]:[])}}
 function applyVault(V){setTimeout(syncBtn,0);
   for(const s of SP){MON[s]=(V.months&&V.months[s])||{};const co={};const cs=(V.card&&V.card[s])||{};
     for(const m in cs){const seen={};co[m]=cs[m].map(([dd,d,c,l])=>{const k=`cb|${dd}|${d}|${c}`;seen[k]=(seen[k]||0)+1;return{id:`${k}|${seen[k]}`,d,a:-c/100,l:'Carte · '+l}})}
@@ -1123,8 +1126,10 @@ function echeances(N=30){
   const tv=tvaInfo();if(tv)for(const x of tv.due){let d=x.d;if(d<=t0)d=tmw;if(d<=end)items.push({d,l:'TVA',n:`TVA de ${mLabel(x.m).split(' ')[0]} (estimation${x.part?', mois en cours':''})`,a:x.v,c:'Charges sociales & impôts',k:'tva'})}
   const pc=pendingCard();for(const dd in pc)if(dd<=end)items.push({d:dd,l:'Carte',n:'Débit de la carte (dépenses à ce jour)',a:pc[dd],c:isPro()?'Carte (débit différé)':'Frais bancaires',k:'carte'});
   items.sort((a,b)=>a.d<b.d?-1:a.d>b.d?1:0);
-  const bi=bankInfo();let b=bi?bi.bal:null;for(const x of items){if(b!=null){b-=x.a;x.after=b}}
-  return items}
+  const H=new Set(sp().hide||[]);for(const x of items)x.key=ekey(x);const vis=items.filter(x=>!H.has(x.key));vis.hid=items.length-vis.length;
+  const bi=bankInfo();let b=bi?bi.bal:null;for(const x of vis){if(b!=null){b-=x.a;x.after=b}}
+  return vis}
+const ekey=x=>x.k==='abo'||x.k==='cb'?x.k+'|'+strip(x.l):x.k;
 function dispo(){const bi=bankInfo();if(!bi||!sp().tx.length)return null;
   const pc=pendingCard(),carte=Object.values(pc).reduce((a,v)=>a+v,0),tv=tvaInfo(),tva=tv?tv.tot:0;
   const E=echeances(30),prel=E.filter(x=>x.k==='abo'||x.k==='urs'||x.k==='cb').reduce((a,x)=>a+x.a,0);
@@ -1132,15 +1137,19 @@ function dispo(){const bi=bankInfo();if(!bi||!sp().tx.length)return null;
 const SEUIL=()=>+(sp().seuil||0);
 const dShort=d=>new Date(d+'T12:00').toLocaleDateString('fr-FR',{day:'numeric',month:'short'}).replace('.','');
 var ECHO=false;
-function echPanel(){const E=echeances(30);if(!E.length)return'';const sl=SEUIL(),bi=bankInfo();
+function echPanel(){const E=echeances(30);if(!E.length&&!E.hid)return'';const sl=SEUIL(),bi=bankInfo();
   const low=sl>0?E.find(x=>x.after!=null&&x.after<sl):null;
-  const tot=E.reduce((a,x)=>a+x.a,0),fin=E[E.length-1].after;
+  const tot=E.reduce((a,x)=>a+x.a,0),fin=E.length?E[E.length-1].after:null;
   return `<details class="panel ech" id="ech"${ECHO?' open':''}><summary><div class="eh"><span class="t">Échéancier · 30 jours</span><span class="s">${E.length} sortie${E.length>1?'s':''}${fin!=null?` · <span style="white-space:nowrap">reste ${fmt(fin)}</span>`:''}</span></div><b class="num">−${fmt(tot)}</b><span class="chv" aria-hidden="true">${CHEV(1)}</span></summary>
   ${low?`<div class="alert low">Le solde passerait sous votre seuil de ${fmt(sl)} vers le ${esc(dShort(low.d))} (${fmt(low.after)}).</div>`:''}
-  ${E.map(x=>`<div class="r0${sl>0&&x.after!=null&&x.after<sl?' low':''}"><div class="dd">${esc(dShort(x.d))}</div>${avIc(x.c)}<div class="nm"><span>${esc(x.n)}</span><small>${esc(x.k==='tva'?'Prélèvement DGFiP':x.k==='carte'?'Débit différé':x.k==='cb'?'Payé par carte':x.k==='urs'?'Montant variable':x.c)}</small></div><div class="am"><b class="num">−${fmt(x.a)}</b>${x.after!=null?`<small class="num">solde ${fmt(x.after)}</small>`:''}</div></div>`).join('')}
+  ${E.map(x=>`<div class="r0${sl>0&&x.after!=null&&x.after<sl?' low':''}"><div class="dd">${esc(dShort(x.d))}</div>${avIc(x.c)}<div class="nm"><span>${esc(x.n)}</span><small>${esc(x.k==='tva'?'Prélèvement DGFiP':x.k==='carte'?'Débit différé':x.k==='cb'?'Payé par carte':x.k==='urs'?'Montant variable':x.c)}</small></div><div class="am"><b class="num">−${fmt(x.a)}</b>${x.after!=null?`<small class="num">solde ${fmt(x.after)}</small>`:''}</div><button class="ex" data-hide="${esc(x.key)}" aria-label="Retirer de l'échéancier" title="Retirer de l'échéancier">×</button></div>`).join('')}
+  ${E.hid?`<button class="unhide" data-unhide="1">${E.hid} élément${E.hid>1?'s':''} retiré${E.hid>1?'s':''} · tout réafficher</button>`:''}
   ${bi?`<label class="seuil"><span>M'alerter si le solde passe sous</span><input type="number" inputmode="numeric" min="0" step="100" id="seuil" value="${sl>0?sl:''}" placeholder="ex. 1000"></label>`:''}
   <p class="hint">Prélèvements réguliers, URSSAF (moyenne), TVA estimée à partir de vos encaissements et débit de la carte.</p></details>`}
 
+document.addEventListener('click',e=>{const h=e.target.closest&&e.target.closest('[data-hide],[data-unhide]');if(!h||!h.closest('#ech'))return;e.preventDefault();
+  const o=sp();if(h.dataset.unhide){o.hide=[];toast('Échéancier complet réaffiché')}else{o.hide=[...new Set([...(o.hide||[]),h.dataset.hide])];toast('Retiré de l\'échéancier')}
+  ECHO=true;save();writeMeta();render()});
 /* ---------- anneau des dépenses ---------- */
 function donut(s){const cats=Object.entries(s.bc).sort((a,b)=>b[1]-a[1]);const tot=s.dep||0;if(!cats.length||!tot)return '<div class="panel"><h3>Répartition des dépenses</h3><p class="mute">Aucune dépense ce mois-ci.</p></div>';
   const top=cats.slice(0,6),rest=cats.slice(6).reduce((a,x)=>a+x[1],0);if(rest>0)top.push(['__autres',rest]);
