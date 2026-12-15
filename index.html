@@ -715,8 +715,8 @@ function lockUI(m,msg){LMODE=m;const L=$('#lock');L.hidden=false;$('#lock-e').te
   if(m==='setpin'){$('#lk-pin-t').textContent='Choisissez un code à 6 chiffres pour ouvrir l\'appli sur cet appareil';alt.hidden=true}
   if(m==='setpin2'){$('#lk-pin-t').textContent='Saisissez-le une deuxième fois';alt.textContent='Recommencer'}
   if(m==='face'){$('#lk-face-t').textContent="Ouvrez l'appli avec "+BIO+".";$('#face-go').textContent='Ouvrir avec '+BIO;alt.textContent="Utiliser le code d'accès"}
-  if(m==='setface'){$('#lk-face-t').textContent=(isIOS?"Sur cet iPhone":"Sur ce Mac")+", l'appli s'ouvrira avec "+BIO+".";$('#face-go').textContent='Activer '+BIO;alt.textContent='Utiliser plutôt un code à 6 chiffres'}
-  if(m==='setface2'){$('#lk-face-t').textContent='Dernière étape : confirmez avec '+BIO+'.';$('#face-go').textContent='Confirmer avec '+BIO;alt.textContent='Utiliser plutôt un code à 6 chiffres'}
+  if(m==='setface'){$('#lk-face-t').textContent=(isIOS?"Sur cet iPhone":"Sur ce Mac")+", l'appli s'ouvrira avec "+BIO+".";$('#face-go').textContent='Activer '+BIO;alt.textContent=LK&&LK.t==='pin'?'Plus tard (garder le code à 6 chiffres)':'Utiliser plutôt un code à 6 chiffres'}
+  if(m==='setface2'){$('#lk-face-t').textContent='Dernière étape : confirmez avec '+BIO+'.';$('#face-go').textContent='Confirmer avec '+BIO;alt.textContent=LK&&LK.t==='pin'?'Plus tard (garder le code à 6 chiffres)':'Utiliser plutôt un code à 6 chiffres'}
   const pc=$('#pin-c');pc.value='';if(m.includes('pin'))setTimeout(()=>pc.focus(),60);if(m==='code')setTimeout(()=>$('#lock-c').focus(),60)}
 async function fetchVault(){if(!VBOX){const r=await fetch('vault.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)throw new Error('net');VBOX=await r.json()}return VBOX}
 async function unlock(code,quiet){
@@ -734,7 +734,7 @@ async function onPin(v){
     const salt=b64(rnd(16)),iter=300000;LK={t:'pin',salt,iter,w:await wrapCode(await pinKey(v,salt,iter),VCODE),n:0};saveLK();PIN1=null;opened();toast('Code à 6 chiffres enregistré');return}
   if(LMODE==='pin'){let code=null;try{code=await unwrapCode(await pinKey(v,LK.salt,LK.iter),LK.w)}catch(e){}
     if(!code){LK.n=(LK.n||0)+1;if(LK.n>=5){LK=null;saveLK();lockUI('code','5 essais manqués : saisissez votre code d\'accès.')}else{saveLK();lockUI('pin',`Code incorrect (${5-LK.n} essai${5-LK.n>1?'s':''} restant${5-LK.n>1?'s':''}).`)}return}
-    LK.n=0;saveLK();if(VCODE||await unlock(code,true)){opened();return}lockUI('pin','Connexion impossible, réessayez.')}}
+    LK.n=0;saveLK();if(VCODE||await unlock(code,true)){if(BIOOK&&!LK.noBio){LK.noBio=1;saveLK();lockUI('setface');return}opened();return}lockUI('pin','Connexion impossible, réessayez.')}}
 const PRFX=()=>({prf:{eval:{first:unb64(LK&&LK.ps||FPS)}}});let FPS=null,FCRED=null;
 async function faceSetup(){
   try{if(LMODE==='setface'){FPS=b64(rnd(32));
@@ -781,7 +781,7 @@ async function startCloud(){
   $('#lk-pin').addEventListener('submit',e=>{e.preventDefault();onPin($('#pin-c').value)});
   $('#pin-c').addEventListener('input',e=>{e.target.value=e.target.value.replace(/\D/g,'').slice(0,6);if(e.target.value.length===6)onPin(e.target.value)});
   $('#face-go').addEventListener('click',()=>{$('#lock-e').textContent='';LMODE==='face'?faceOpen():faceSetup()});
-  $('#lk-alt').addEventListener('click',()=>{if(LMODE==='setpin2')lockUI('setpin');else if(LMODE.startsWith('setface'))lockUI('setpin');else lockUI('code')});
+  $('#lk-alt').addEventListener('click',()=>{if(LMODE==='setpin2')lockUI('setpin');else if(LMODE.startsWith('setface'))(LK&&LK.t==='pin'&&VCODE)?opened():lockUI('setpin');else lockUI('code')});
   document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')lastHide=Date.now();else if(LK&&VCODE&&lastHide&&Date.now()-lastHide>5*60e3)relock()});
   let c=null;try{c=localStorage.getItem(VKEY)}catch(e){}
   if(LK){relock();if(LK.t==='face')setTimeout(()=>{if(LMODE==='face'&&!$('#lock').hidden)faceOpen()},300);return}
